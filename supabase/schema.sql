@@ -75,6 +75,7 @@ language plpgsql security definer set search_path = '' as $$
 begin
   new.is_admin := exists (select 1 from public.admin_emails a join auth.users u on lower(u.email) = lower(a.email) where u.id = new.id);
   new.title := null;
+  new.created_at := now();  -- the join date cannot be faked
   return new;
 end $$;
 drop trigger if exists set_admin on public.profiles;
@@ -89,6 +90,7 @@ begin
      and auth.uid() is not null and not public.is_admin() then
     raise exception 'only an admin can change admin rights or titles';
   end if;
+  new.created_at := old.created_at;  -- the join date never changes
   return new;
 end $$;
 drop trigger if exists guard_admin on public.profiles;
@@ -151,6 +153,9 @@ grant insert, update, delete on public.settings to authenticated;
 grant insert, delete on public.checks to authenticated;
 grant insert, update, delete on public.payments to authenticated;
 grant execute on function public.is_admin(), public.dhaka_today() to anon, authenticated;
+-- The admin email list and trigger helpers are never reachable from the app.
+revoke all on public.admin_emails from anon, authenticated;
+revoke execute on function public.set_admin(), public.guard_admin(), public.stamp_check() from public, anon, authenticated;
 
 -- ---------- live updates ----------
 alter publication supabase_realtime add table public.profiles, public.settings, public.checks, public.payments;
